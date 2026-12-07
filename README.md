@@ -1,6 +1,6 @@
 # MTIP Dashboard
 
-Dashboard estático de seguimiento de la Fase 1 de MTIP (Municipal Tax Intelligence Platform).
+Dashboard estático de MTIP (Municipal Tax Intelligence Platform).
 Sin proceso de build: HTML + JS + CSS + dos JSON en `dashboard_data/`.
 
 Local: `python3 -m http.server` en esta carpeta y abrir http://localhost:8000/
