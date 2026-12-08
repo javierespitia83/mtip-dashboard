@@ -114,6 +114,7 @@
     $$("[data-mode-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modeSet === mode)));
     const current = (window.location.hash || "").replace("#", "").split("/")[0];
     activateTab(current && $(`#view-${current}`) ? current : "novedades");
+    if (summary) renderNovedades();
     if (selectedMunicipality && $("#view-buscador").classList.contains("active")) showMunicipality(selectedMunicipality);
   }
 
@@ -762,7 +763,7 @@
     heading.append(identity);
     const clienteBadges = node("div", "badge-row");
     clienteBadges.dataset.mode = "cliente";
-    const nNov = (item.novedades_semana || []).length;
+    const nNov = novedadesVisibles_(item.novedades_semana).length;
     if (nNov) setBadge(clienteBadges, `${formatNumber(nNov)} ${nNov === 1 ? "cambio" : "cambios"} en la última captura`, "success");
     if ((item.alertas || []).length) setBadge(clienteBadges, "Alerta: reforma o nuevas tarifas", "warning");
     if (item.curaduria) setBadge(clienteBadges, "Fuentes revisadas a mano", "");
@@ -1190,7 +1191,9 @@
     rows.slice(0, weekVisible).forEach((row) => {
       const tr = node("tr");
       appendText(tr, "td", row.municipio);
-      appendText(tr, "td", row.nombre);
+      const nameCell = appendText(tr, "td", row.nombre);
+      // "posible": la clase salio solo de la descripcion; se muestra para que quien revisa vea por que
+      if (row.descripcion) appendText(nameCell, "div", `Por la descripción: ${row.descripcion}`, "doc-meta");
       appendText(tr, "td", CLASE_LABELS[row.clase] || "Sin clasificar");
       appendText(tr, "td", row.fuente === "SharePoint" ? "SharePoint" : "API");
       appendText(tr, "td", (row.entregables || []).join(" · ") || "—");
@@ -1431,13 +1434,25 @@
   }
 
 
+  // Cambios "por revisar" que ve el modo actual: el cliente solo ve los validados o de confianza alta/probable
+  // (campo 'cliente' del exportador); Operacion ve todos, con los candidatos marcados. Datos viejos sin el campo: se muestran.
+  function novedadesVisibles_(items) {
+    return (items || []).filter((i) => mode === "operacion" || i.cliente !== false);
+  }
+
+  function detalleCambio(i) {
+    const cont = i.cambio === "nuevo" && (i.contenido || "").startsWith("línea base") ? "" : contenidoCliente(i.contenido);
+    return [i.cambio === "nuevo" ? (i.nivel === "norma_antigua" ? "nuevo (norma antigua)" : "nuevo") : "modificado", cont].filter(Boolean).join(" · ");
+  }
+
   function feedNovedades() {
     const cli = (summary.fase2 && summary.fase2.cliente) || {};
-    if ((cli.novedades || []).length) {
-      return { tipo: "captura", grupos: cli.novedades.map((g) => ({ ...g, items: g.items.map((i) => ({
+    const grupos = (cli.novedades || [])
+      .map((g) => ({ ...g, items: novedadesVisibles_(g.items).map((i) => ({
         nombre: i.nombre, clase: i.clase, fecha: i.fecha, url: i.url, descripcion: "",
-        detalle: [i.cambio === "nuevo" ? "nuevo" : "modificado", contenidoCliente(i.contenido)].filter(Boolean).join(" · ") })) })) };
-    }
+        candidato: i.cliente === false, detalle: detalleCambio(i) })) }))
+      .filter((g) => g.items.length);
+    if (grupos.length) return { tipo: "captura", grupos };
     return { tipo: "recientes", grupos: recientesTributarios() };
   }
 
@@ -1452,11 +1467,16 @@
     const camb = (summary.fase2 && summary.fase2.cambios) || {};
     const recientes = recientesTributarios();
     const nRecientes = recientes.reduce((s, g) => s + g.items.length, 0);
+    const feed = feedNovedades();
+    const enCaptura = feed.tipo === "captura" ? feed.grupos : [];
+    const nCambios = enCaptura.reduce((s, g) => s + g.items.length, 0);
+    const nCandidatos = enCaptura.reduce((s, g) => s + g.items.filter((i) => i.candidato).length, 0);
     const kpis = $("#nov-kpis");
     clear(kpis);
     kpis.append(
-      staticKpi({ label: "Municipios con cambios", value: formatNumber(cli.municipios_con_novedades || 0), foot: cli.captura ? `Última captura: ${cli.captura}` : "Última captura", color: "#6DB500" }),
-      staticKpi({ label: "Cambios tributarios", value: formatNumber(cli.novedades_total || 0), foot: "Nuevos o modificados, sin duplicados", color: "#395B0C" }),
+      staticKpi({ label: "Municipios con cambios", value: formatNumber(enCaptura.length), foot: cli.captura ? `Última captura: ${cli.captura}` : "Última captura", color: "#6DB500" }),
+      staticKpi({ label: "Cambios tributarios", value: formatNumber(nCambios),
+        foot: mode === "operacion" && nCandidatos ? `${formatNumber(nCandidatos)} candidatos que el cliente aún no ve` : "Nuevos o modificados, sin duplicados", color: "#395B0C" }),
       staticKpi({ label: "Publicaciones tributarias (30 días)", value: formatNumber(nRecientes), foot: `En ${formatNumber(recientes.length)} municipios`, color: "#ADFB20" }),
       staticKpi({ label: "Municipios vigilados", value: formatNumber(camb.municipios_monitoreados || 0), foot: "Revisión semanal de los sitios oficiales", color: "#2D3431" }),
       staticKpi({ label: "Alertas", value: formatNumber((cli.alertas || []).length), foot: "Reformas y nuevas tarifas", color: "#D69E00" }),
@@ -1475,7 +1495,6 @@
       if (a.url) addLink(row, "Ver fuente", a.url, "doc-link");
       al.append(row);
     });
-    const feed = feedNovedades();
     const sel = $("#nov-depto");
     if (sel.options.length < 2) {
       [...new Set(municipalities.map((m) => m.departamento))].sort((x, y) => x.localeCompare(y, "es")).forEach((d) => sel.append(new Option(d, d)));
@@ -1524,8 +1543,9 @@
         const body = node("div", "nov-item-body");
         if (i.url) addLink(body, i.nombre, i.url, "doc-link");
         else appendText(body, "span", i.nombre);
+        if (i.candidato) appendText(body, "span", "Candidato: falta validar", "nov-candidato");
         if (i.descripcion) appendText(body, "div", i.descripcion, "doc-meta");
-        appendText(body, "div", [i.fecha ? `${i.fecha} (${haceTexto(i.fecha)})` : "", i.detalle].filter(Boolean).join(" · "), "doc-meta");
+        appendText(body, "div", [i.fecha ? `${String(i.fecha).slice(0, 10)} (${haceTexto(i.fecha)})` : "", i.detalle].filter(Boolean).join(" · "), "doc-meta");
         li.append(body);
         list.append(li);
       });
@@ -1769,7 +1789,7 @@
   }
 
   function renderNovedadesFicha(container, item) {
-    const nov = item.novedades_semana || [];
+    const nov = novedadesVisibles_(item.novedades_semana);
     if (!nov.length) return;
     const sec = fichaSection(container, "Cambios en la última captura", "Documentos tributarios nuevos o modificados");
     const list = node("ul", "nov-items");
@@ -1778,7 +1798,8 @@
       appendText(li, "span", TIPO_DOC[i.clase] || i.clase, `doc-type tipo-${i.clase}`);
       const body = node("div", "nov-item-body");
       if (i.url) addLink(body, i.nombre, i.url, "doc-link"); else appendText(body, "span", i.nombre);
-      appendText(body, "div", [i.fecha, i.cambio === "nuevo" ? "nuevo" : "modificado", contenidoCliente(i.contenido)].filter(Boolean).join(" · "), "doc-meta");
+      if (i.cliente === false) appendText(body, "span", "Candidato: falta validar", "nov-candidato");
+      appendText(body, "div", [i.fecha ? String(i.fecha).slice(0, 10) : "", detalleCambio(i)].filter(Boolean).join(" · "), "doc-meta");
       li.append(body);
       list.append(li);
     });

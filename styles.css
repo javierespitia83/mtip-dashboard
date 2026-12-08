@@ -330,8 +330,10 @@ body[data-mode="operacion"] [data-mode="cliente"] { display: none !important; }
 .nov-group-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 8px; }
 .nov-muni { font-size: 15px; }
 .nov-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
-.nov-items li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: start; font-size: 13px; }
-.nov-item-body .doc-link { font-weight: 600; }
+.nov-items li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13px; }
+.nov-item-body { min-width: 0; }
+.nov-item-body .doc-link { font-weight: 600; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.nov-candidato { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 600; background: #FFF3CC; color: #482100; }
 .doc-type { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink); white-space: nowrap; }
 .doc-type.tipo-calendario { background: #EFFFC5; } .doc-type.tipo-estatuto { background: #E7ECEA; color: #141817; }
 .doc-type.tipo-exogena { background: #FFF6D6; color: #6B4A00; } .doc-type.tipo-reteica { background: #DCFFC8; }
